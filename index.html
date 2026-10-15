@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>G8 - Manual Control</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:#f4f6f8;margin:0;padding:16px;color:#222}
+h2{margin:0 0 4px;font-size:20px}h3{margin:16px 0 8px;font-size:15px}
+.sub{color:#666;font-size:12px;margin-bottom:12px}
+.tabs{display:flex;gap:8px;overflow-x:auto}
+.tab-btn{padding:10px 16px;background:#e0e0e0;border-radius:10px 10px 0 0;cursor:pointer;font-weight:600;white-space:nowrap;flex-shrink:0}
+.tab-btn.active{background:#fff}
+.tab{display:none;background:#fff;padding:14px;border-radius:0 12px 12px 12px}.tab.active{display:block}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(3,1fr)}
+@media(max-width:1023px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:639px){.grid{grid-template-columns:1fr}}
+.card{border:1px solid #ddd;border-radius:14px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:10px}
+.title{font-weight:700;text-align:center;font-size:16px}.proc{font-size:12px;text-align:center;color:#666}
+.st{text-align:center;font-weight:600;font-size:14px;min-height:20px}
+.st.pending{color:#888}.st.success{color:#2e7d32}.st.fail{color:#c62828}
+input,select{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #ccc;font-size:14px;background:#fff}
+button{background:#2d89ef;color:#fff;border:none;padding:11px 14px;font-weight:700;border-radius:10px;cursor:pointer;font-size:14px}
+button:hover{background:#1565c0}button:disabled{background:#9bb;cursor:default}
+button.sec{background:#e0e0e0;color:#222}button.sec:hover{background:#d0d0d0}
+.form{max-width:520px;display:grid;gap:10px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+label{font-size:12px;color:#555;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:7px 8px;border-bottom:1px solid #eee;text-align:left;vertical-align:middle}
+th{background:#fafafa;font-size:12px;color:#555}.tw{overflow-x:auto}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;background:#eee;font-size:12px}
+.pill.run{background:#e3f2fd;color:#0d47a1}.pill.wait{background:#fff3e0;color:#e65100}
+.prio{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.prio input{width:90px;padding:6px 8px}.prio button{padding:6px 10px;font-size:12px}
+.mut{color:#888;font-size:12px}.err{color:#c62828;font-size:13px;white-space:pre-wrap}
+#log{font:12px/1.5 ui-monospace,Consolas,monospace;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:8px;max-height:180px;overflow:auto}
+.sys{border:2px dashed #ff9800;background:#fffaf0}
+pre{background:#fafafa;border:1px solid #eee;border-radius:8px;padding:8px;overflow:auto;max-height:260px;font-size:12px}
+</style>
+</head>
+<body>
+<h2>G8 - Manual Control</h2>
+<div class="sub">Phase 0 · RCS: <span id="ics">…</span></div>
+
+<div class="tabs" id="tabs">
+  <div class="tab-btn active" data-t="noLoad">1. Call robot (No Load)</div>
+  <div class="tab-btn" data-t="assign">2. Assign task</div>
+  <div class="tab-btn" data-t="tasks">3. Tasks &amp; Priority</div>
+</div>
+
+<div class="tab active" id="noLoad"><div class="grid" id="noLoadGrid"></div></div>
+
+<div class="tab" id="assign">
+  <div class="form">
+    <div><label>Robot</label><select id="aRobot"></select></div>
+    <div class="mut" id="aTpl"></div>
+    <div class="row"><div><label>Start (pick shelf)</label><input id="aStart" placeholder="Start"></div>
+                     <div><label>Destination</label><input id="aDest" placeholder="Destination"></div></div>
+    <div><label>Priority</label><select id="aPrio"></select></div>
+    <button id="aGo">ASSIGN TASK</button>
+    <div class="st" id="aSt"></div>
+  </div>
+</div>
+
+<div class="tab" id="tasks">
+  <div class="row" style="max-width:420px"><button class="sec" id="tRefresh">Refresh</button><button class="sec" id="tTest">Test API</button><span class="mut" id="tTime"></span></div>
+  <div class="err" id="tErr"></div>
+  <h3>Issued / Not started <span class="mut">(đổi được priority)</span> <span class="pill wait" id="nPend">0</span></h3>
+  <div class="tw"><table><thead><tr><th>Order</th><th>Path</th><th>Template</th><th>Priority</th><th>Status</th><th>Waiting</th><th>Change priority</th></tr></thead><tbody id="pend"></tbody></table></div>
+  <h3>Running <span class="mut">(không cho đổi)</span> <span class="pill run" id="nRun">0</span></h3>
+  <div class="tw"><table><thead><tr><th>Order</th><th>Path</th><th>Template</th><th>Priority</th><th>Status</th><th>Robot</th></tr></thead><tbody id="run"></tbody></table></div>
+  <pre id="tDebug" hidden></pre>
+</div>
+
+<h3>Log</h3><div id="log"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let CFG=null;
+const J=async(u,o)=>{const r=await fetch(u,o);let j=null;try{j=await r.json()}catch(e){}return j||{ok:false,error:"HTTP "+r.status}};
+const post=(u,b)=>J(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+function log(m,bad){const d=el("div",bad?"err":"",new Date().toLocaleTimeString()+"  "+m);$("#log").prepend(d)}
+function setSt(e,s,t){e.className="st "+s;e.textContent=t}
+
+$("#tabs").onclick=e=>{const b=e.target.closest(".tab-btn");if(!b)return;
+  document.querySelectorAll(".tab-btn").forEach(x=>x.classList.toggle("active",x===b));
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.id===b.dataset.t));
+  if(b.dataset.t==="tasks")loadTasks()};
+
+async function send(body,stEl,btn){
+  btn.disabled=true;setSt(stEl,"pending","● Sending…");
+  const r=await post("/api/task",body);btn.disabled=false;
+  if(r.ok){setSt(stEl,"success","● Success · "+r.order_id);log(`OK ${r.order_id} [${r.template}] ${body.robot||"AUTO"} ${body.start?body.start+" → ":""}${body.dest}`)}
+  else{setSt(stEl,"fail","● Fail: "+(r.error||"?"));log(`FAIL ${body.robot||"AUTO"} ${body.dest}: ${r.error}`,true)}
+}
+
+function buildNoLoad(){
+  Object.entries(CFG.robots).forEach(([id,t])=>{
+    const c=el("div","card"),dest=el("input");dest.placeholder="Destination";
+    const st=el("div","st");const b=el("button",null,"EXECUTE");
+    b.onclick=()=>{if(!dest.value.trim())return alert("Destination is required");send({kind:"no_load",robot:id,dest:dest.value.trim(),priority:CFG.default_priority},st,b)};
+    c.append(el("div","title",id),el("div","proc",t.no_load),st,dest,b);$("#noLoadGrid").append(c)});
+}
+function buildAssign(){
+  const r=$("#aRobot");
+  r.append(new Option("AUTO - system picks a robot ("+CFG.system_template+")",""));
+  Object.entries(CFG.robots).forEach(([id,t])=>r.append(new Option(id+" ("+t.with_load+")",id)));
+  Object.entries(CFG.priority_options).forEach(([v,l])=>$("#aPrio").append(new Option(l,v)));
+  $("#aPrio").value=CFG.default_priority;
+  $("#aGo").onclick=()=>{const s=$("#aStart").value.trim(),d=$("#aDest").value.trim();if(!s||!d)return alert("Start & Destination are required");
+    send({kind:"with_load",robot:r.value,start:s,dest:d,priority:+$("#aPrio").value},$("#aSt"),$("#aGo"))};
+}
+
+function dur(sec){if(sec==null||isNaN(sec))return"";sec=Math.max(0,Math.round(sec));return sec<60?sec+"s":sec<3600?Math.floor(sec/60)+"m":Math.floor(sec/3600)+"h"+Math.floor(sec%3600/60)+"m"}
+function ago(created){const t=Date.parse((created||"").replace(" ","T"));return isNaN(t)?"":dur((Date.now()-t)/1000)}
+function row(t,cells){const tr=el("tr");cells.forEach(c=>{const td=el("td");if(c instanceof Node)td.append(c);else td.textContent=c==null?"":c;tr.append(td)});return tr}
+function prioCell(t){
+  if(!t.can_change)return el("span","mut",t.reason);
+  const w=el("div","prio"),inp=el("input");inp.type="number";inp.placeholder="score";inp.min=CFG.update_priority.min_score;inp.max=CFG.update_priority.max_score;
+  const go=(score)=>async()=>{if(!confirm(`Order ${t.order_id}\nset priority score = ${score}?`))return;
+    const r=await post("/api/priority",{order_id:t.order_id,score});
+    if(r.ok)log(`PRIORITY ${t.order_id} → ${score}`);else log(`PRIORITY FAIL ${t.order_id}: ${r.error}`,true);
+    if(!r.ok)alert(r.error);loadTasks()};
+  CFG.update_priority.quick_scores.forEach(q=>{const b=el("button",null,q.label);b.onclick=go(q.score);w.append(b)});
+  const b=el("button","sec","Set");b.onclick=()=>{const s=parseInt(inp.value,10);if(isNaN(s))return alert("Enter score");go(s)()};
+  w.append(inp,b);return w;
+}
+async function loadTasks(){
+  const r=await J("/api/tasks");$("#tErr").textContent="";$("#tDebug").hidden=true;
+  if(!r.ok){$("#tErr").textContent="Cannot load tasks: "+r.error+"\n(bấm Test API để xem request/response thô)";return}
+  $("#nPend").textContent=r.pending.length;$("#nRun").textContent=r.running.length;$("#tTime").textContent="updated "+new Date().toLocaleTimeString();
+  const P=$("#pend"),R=$("#run");P.replaceChildren();R.replaceChildren();
+  r.pending.forEach(t=>P.append(row(t,[t.order_id||t.task_id||"(manual)",t.path,t.template,t.priority,t.status_label,ago(t.created),prioCell(t)])));
+  r.running.forEach(t=>R.append(row(t,[t.order_id||t.task_id||"(manual)",t.path,t.template,t.priority,t.status_label,t.device])));
+  if(!r.pending.length)P.append(row({},["No pending task"]));if(!r.running.length)R.append(row({},["No running task"]));
+}
+$("#tRefresh").onclick=loadTasks;
+$("#tTest").onclick=async()=>{const r=await J("/api/test");const d=$("#tDebug");d.hidden=false;d.textContent=JSON.stringify(r,null,1)};
+setInterval(()=>{if($("#tasks").classList.contains("active")&&!document.activeElement.closest(".prio"))loadTasks()},5000);
+
+(async()=>{CFG=await J("/api/config");$("#ics").textContent=CFG.ics;buildNoLoad();buildAssign()})();
+</script>
+</body>
+</html>

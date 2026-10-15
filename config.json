@@ -1,0 +1,45 @@
+{
+  "_note": "Sửa file này rồi chạy lại start.bat. Đường dẫn/tên trường API ngoài addTask là GIẢ ĐỊNH, hãy bấm 'Test API' ở tab Tasks để kiểm tra.",
+  "listen": { "host": "0.0.0.0", "port": 8000 },
+  "ics": { "base_url": "http://192.168.110.100:7000", "timeout_sec": 5, "area_id": 1 },
+
+  "robots": {
+    "LT01": { "no_load": "G8ManualMove", "with_load": "liftMoveShelf2" },
+    "LT02": { "no_load": "G8ManualMove", "with_load": "liftMoveShelf2" },
+    "LT03": { "no_load": "G8ManualMove", "with_load": "liftMoveShelf2" },
+    "LT04": { "no_load": "G8ManualMove", "with_load": "liftMoveShelf2" },
+    "LT05": { "no_load": "G8ManualMove", "with_load": "liftMoveShelf2" },
+    "FK02": { "no_load": "G8ManualMove", "with_load": "forkAutoTemplate2" }
+  },
+  "system_template": "liftMoveShelf2",
+  "default_priority": 6,
+  "priority_options": { "4": "High (4)", "6": "Medium (6)", "8": "Low (8)" },
+
+  "add_task": { "path": "/ics/taskOrder/addTask", "from_system": "Manual", "ok_code": 1000 },
+
+  "task_list": {
+    "path": "/ics/taskOrder/queryTaskList",
+    "body": { "areaId": "{area_id}", "OrderStatus": "{status_filter}", "StartPage": "{page|str}", "pageSize": "{page_size|str}" },
+    "status_filter": "1,4,6,9,10",
+    "page_size": 100,
+    "max_pages": 20,
+    "list_path": "data.Tasks",
+    "total_pages_path": "data.TotalPage",
+    "fields": {
+      "task_id": ["TaskId"], "order_id": ["OrderId"], "order_number": ["OrderNumber"], "path": ["OrderPath"],
+      "priority": ["Priority"], "status": ["OrderStatus"], "template": ["TemplateName", "TemplateCode"],
+      "created": ["createTime"], "device": ["DeviceNum", "deviceNum"]
+    },
+    "pending_statuses": [1, 4, 9],
+    "running_statuses": [6, 10],
+    "status_labels": { "1": "Not sent", "4": "Sending", "6": "Running", "9": "Issued", "10": "Wait confirm" }
+  },
+
+  "update_priority": {
+    "path": "/ics/taskOrder/updateTaskPriority",
+    "body": { "orderId": "{order_id}", "score": "{score|str}" },
+    "min_score": 500,
+    "max_score": 100000,
+    "quick_scores": [ { "label": "High 50000", "score": 50000 }, { "label": "Top 100000", "score": 100000 } ]
+  }
+}
