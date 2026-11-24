@@ -1,7 +1,7 @@
 {
   "_note": "Sửa file này rồi chạy lại start.bat. Đường dẫn/tên trường API ngoài addTask là GIẢ ĐỊNH, hãy bấm 'Test API' ở tab Tasks để kiểm tra.",
   "listen": { "host": "0.0.0.0", "port": 8000 },
-  "ics": { "base_url": "http://192.168.110.100:7000", "timeout_sec": 5, "area_id": 1 },
+  "ics": { "base_url": "http://192.168.110.100:7000", "timeout_sec": 5, "area_id": 2 },
 
   "robots": {
     "LT01": { "no_load": "G8ManualMove", "with_load": "liftMoveShelf2" },
